@@ -89,6 +89,19 @@ input[type=checkbox]{width:auto}
 .lock img{width:72px;height:72px;border-radius:18px}
 .lock input{text-align:center;font-size:28px;letter-spacing:.5em;margin:14px 0 6px}
 .lock .msg{color:var(--bad);font-weight:700;min-height:22px;font-size:14px}
+.sl{display:grid;grid-template-columns:86px 1fr 34px;gap:8px;align-items:center;margin:6px 0;font-size:13px;color:var(--mut);font-weight:700}
+.sl input{margin:0}.sl output{text-align:right;font-weight:600}
+.badge360{position:absolute;right:8px;bottom:8px;background:#000b;color:#fff;border:0;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:800}
+.spin{position:relative;background:#fff;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab;line-height:0}
+.spin img{width:100%;display:block;pointer-events:none}
+.spin .hnt{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:#000b;color:#fff;border-radius:99px;padding:5px 12px;font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap}
+.hero.sold img{filter:grayscale(.85) brightness(.9)}
+.ov{position:fixed;inset:0;background:var(--bg);z-index:40;overflow:auto}
+.ov .in2{max-width:640px;margin:0 auto;padding:14px 14px 40px}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:8px 0}
+.strip div{position:relative;flex:0 0 64px}.strip img{width:64px;height:64px;object-fit:cover;border-radius:10px;display:block}
+.strip b{position:absolute;left:3px;top:3px;background:#000b;color:#fff;font-size:10px;border-radius:6px;padding:0 5px}
+.pbar{height:10px;background:#e6dce3;border-radius:9px;overflow:hidden;margin:14px 0}.pbar i{display:block;height:100%;background:var(--g);width:0;transition:width .2s}
 pre{white-space:pre-wrap;word-break:break-word;font:inherit;margin:0}
 </style>
 </head>
@@ -141,8 +154,19 @@ pre{white-space:pre-wrap;word-break:break-word;font:inherit;margin:0}
       </div>
 
       <div class="card">
+        <h2>Ajustes de la foto</h2>
+        <div class="sl"><span>Brillo</span><input type="range" id="aB" min="-40" max="40" value="0"><output id="oB">0</output></div>
+        <div class="sl"><span>Contraste</span><input type="range" id="aC" min="-30" max="40" value="0"><output id="oC">0</output></div>
+        <div class="sl"><span>Saturación</span><input type="range" id="aS" min="-50" max="50" value="0"><output id="oS">0</output></div>
+        <div class="sl"><span>Calidez</span><input type="range" id="aW" min="-30" max="30" value="0"><output id="oW">0</output></div>
+        <div class="row" style="margin-top:8px"><button class="ghost sm" id="bRot">↻ Girar 90°</button><button class="ghost sm" id="bRst">Restablecer</button></div>
+        <p class="muted" style="margin-top:8px">Son correcciones de color y luz sobre toda la foto: la forma del objeto no cambia.</p>
+      </div>
+
+      <div class="card">
         <h2>Fondo y luz</h2>
         <div class="sw" id="bgs"></div>
+        <label class="chk" style="margin-top:12px">Color de fondo propio <input type="color" id="bgc" value="#ffffff" style="width:46px;height:34px;padding:0;border:0;background:none"></label>
         <label class="chk"><input type="checkbox" id="enh" checked> Mejora automática (luz, balance de blancos, nitidez)</label>
         <label class="chk"><input type="checkbox" id="shd" checked> Sombra suave bajo el objeto</label>
       </div>
@@ -155,6 +179,9 @@ pre{white-space:pre-wrap;word-break:break-word;font:inherit;margin:0}
 
     <div id="s3" hidden>
       <div class="card" style="padding:0;overflow:hidden"><img id="prev" alt="" style="width:100%;display:block;max-height:300px;object-fit:contain;background:#eef2f1"></div>
+      <div class="row" style="margin-bottom:12px"><button class="ghost" id="bRe" hidden>🎨 Editar foto</button></div>
+      <div class="card" id="c360"><h2>Vista 360° (opcional)</h2><p class="muted" id="t360"></p>
+        <div class="row"><button class="ghost" id="b360">🔄 Crear vista 360°</button><button class="ghost" id="v360" hidden>▶ Ver</button><button class="ghost" id="x360" hidden style="color:var(--bad);border-color:var(--bad)">Quitar</button></div></div>
       <div class="card">
         <label style="margin-top:0">Título del artículo</label>
         <input id="fTit" maxlength="80" placeholder="Ej. Taladro percutor Bosch 650W">
@@ -215,6 +242,7 @@ pre{white-space:pre-wrap;word-break:break-word;font:inherit;margin:0}
   <button id="lkNo" class="ghost" style="width:100%;margin-top:8px" hidden>Ahora no</button>
   <p class="muted" style="margin:12px 0 0;font-size:12px" id="lkF"></p>
 </div></div>
+<div id="spOv" class="ov" hidden><div class="in2" id="spIn"></div></div>
 <div id="pubv" class="pub" hidden></div>
 <div id="toast" hidden></div>
 
@@ -352,34 +380,47 @@ function maskBBox(m,w,h,th=24){let x0=w,y0=h,x1=-1,y1=-1;
 /* ===========================================================
    EDITOR
    =========================================================== */
-const BGS={blanco:['#ffffff','#f3f5f6'],estudio:['#ffffff','#dfe3e8'],gris:['#d7dbe0','#c9ced5'],calido:['#f7efe2','#eadfca'],azul:['#e6eff8','#d1e0f0'],oscuro:['#3a424d','#1b2027']};
-let E=null,curBg='estudio',tool=null,undo=[];
+const BGS={blanco:['#ffffff','#f3f5f6'],estudio:['#ffffff','#dfe3e8'],gris:['#d7dbe0','#c9ced5'],calido:['#f7efe2','#eadfca'],azul:['#e6eff8','#d1e0f0'],oscuro:['#3a424d','#1b2027'],custom:['#ffffff','#efefef']};
+let E=null,curBg='estudio',tool=null,undo=[],ADJ={b:0,c:0,s:0,w:0},AT=null,rafA=0;
 
 function paintBg(ctx,W,H){
   const [a,b]=BGS[curBg];
   const g=ctx.createRadialGradient(W/2,H*.42,Math.min(W,H)*.05,W/2,H*.5,Math.max(W,H)*.75);
   g.addColorStop(0,a);g.addColorStop(1,b);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
 }
-function buildObj(){
-  const base=$('#enh').checked?E.enhData:E.origData,d=E.objData.data,s=base.data,m=E.mask;
-  for(let i=0,n=E.w*E.h;i<n;i++){const k=i*4;d[k]=s[k];d[k+1]=s[k+1];d[k+2]=s[k+2];d[k+3]=m[i]}
-  E.objCtx.putImageData(E.objData,0,0);
+/* Ajustes globales de color/luz (no tocan la geometría) */
+function adjTables(){
+  const cf=1+ADJ.c/100,bf=ADJ.b*1.6,wr=ADJ.w*.6,wb=-ADJ.w*.6,t=[0,1,2].map(()=>new Uint8ClampedArray(256));
+  for(let v=0;v<256;v++){const b=(v-128)*cf+128+bf;t[0][v]=b+wr;t[1][v]=b;t[2][v]=b+wb}
+  return {t,sat:1+ADJ.s/100,id:!ADJ.b&&!ADJ.c&&!ADJ.s&&!ADJ.w};
 }
-function drawObj(ctx,sx,sy,sw,sh,dx,dy,dw,dh,S0){
+function px(A,s,d,k){
+  let r=s[k],g=s[k+1],b=s[k+2];
+  if(!A.id){r=A.t[0][r];g=A.t[1][g];b=A.t[2][b];
+    if(A.sat!==1){const l=.299*r+.587*g+.114*b;r=clamp(l+(r-l)*A.sat,0,255);g=clamp(l+(g-l)*A.sat,0,255);b=clamp(l+(b-l)*A.sat,0,255)}}
+  d[k]=r;d[k+1]=g;d[k+2]=b;
+}
+function buildObj(F=E){
+  if(!AT)AT=adjTables();
+  const base=($('#enh').checked?F.enhData:F.origData).data,d=F.objData.data,m=F.mask;
+  for(let i=0,n=F.w*F.h;i<n;i++){const k=i*4;px(AT,base,d,k);d[k+3]=m[i]}
+  F.objCtx.putImageData(F.objData,0,0);
+}
+function drawObj(ctx,F,sx,sy,sw,sh,dx,dy,dw,dh,S0){
   ctx.save();
-  if($('#shd').checked&&E.cut){ctx.shadowColor='rgba(0,0,0,.30)';ctx.shadowBlur=S0*.035;ctx.shadowOffsetY=S0*.012}
-  ctx.drawImage(E.objC,sx,sy,sw,sh,dx,dy,dw,dh);ctx.restore();
+  if($('#shd').checked&&F.cut){ctx.shadowColor='rgba(0,0,0,.30)';ctx.shadowBlur=S0*.035;ctx.shadowOffsetY=S0*.012}
+  ctx.drawImage(F.objC,sx,sy,sw,sh,dx,dy,dw,dh);ctx.restore();
 }
-function composeFinal(S0){
+function frameBox(F){const bb=F.cut?maskBBox(F.mask,F.w,F.h):null;return bb||{x:0,y:0,w:F.w,h:F.h}}
+function composeFinal(S0,F=E,box=null,cutMode=null){
+  if(cutMode===null)cutMode=F.cut;
   const c=document.createElement('canvas');c.width=c.height=S0;const ctx=c.getContext('2d');
   paintBg(ctx,S0,S0);
-  const bb=E.cut?maskBBox(E.mask,E.w,E.h):{x:0,y:0,w:E.w,h:E.h};
-  const box=bb||{x:0,y:0,w:E.w,h:E.h};
-  const fill=E.cut?.82:.94;
+  box=box||frameBox(F);
+  const fill=cutMode?.82:.94;
   const sc=Math.min(S0*fill/box.w,S0*fill/box.h,2.2);          // escala UNIFORME: proporciones intactas
-  const dw=box.w*sc,dh=box.h*sc,dx=(S0-dw)/2,dy=(S0-dh)/2+(E.cut?S0*.02:0);
-  // pequeño margen alrededor del bbox para no cortar bordes suaves
-  drawObj(ctx,box.x,box.y,box.w,box.h,dx,dy,dw,dh,S0);
+  const dw=box.w*sc,dh=box.h*sc,dx=(S0-dw)/2,dy=(S0-dh)/2+(cutMode?S0*.02:0);
+  drawObj(ctx,F,box.x,box.y,box.w,box.h,dx,dy,dw,dh,S0);
   return c;
 }
 let curView='res';
@@ -387,7 +428,7 @@ function render(){
   if(!E)return;const c=$('#cv'),ctx=c.getContext('2d');
   if(curView==='orig'){size(c,E.w,E.h);ctx.drawImage(E.origC,0,0);return}
   if(curView==='final'){size(c,720,720);ctx.drawImage(composeFinal(720),0,0);return}
-  size(c,E.w,E.h);paintBg(ctx,E.w,E.h);drawObj(ctx,0,0,E.w,E.h,0,0,E.w,E.h,Math.max(E.w,E.h));
+  size(c,E.w,E.h);paintBg(ctx,E.w,E.h);drawObj(ctx,E,0,0,E.w,E.h,0,0,E.w,E.h,Math.max(E.w,E.h));
 }
 function size(c,w,h){if(c.width!==w||c.height!==h){c.width=w;c.height=h}}
 function setHint(){
@@ -403,22 +444,37 @@ async function loadBitmap(file){
 }
 const toBlob=(c,t='image/jpeg',q=.9)=>new Promise(r=>c.toBlob(r,t,q));
 
-async function startEditor(file){
+const shade=hex=>{const n=parseInt(hex.slice(1),16),f=.94;return '#'+[n>>16,(n>>8)&255,n&255].map(v=>Math.round(v*f).toString(16).padStart(2,'0')).join('')};
+function currentSettings(){return {bg:curBg,custom:BGS.custom.slice(),adj:Object.assign({},ADJ),enh:$('#enh').checked,shd:$('#shd').checked,tol:+$('#tol').value}}
+function syncUi(){
+  [['aB','b','oB'],['aC','c','oC'],['aS','s','oS'],['aW','w','oW']].forEach(([id,k,o])=>{$('#'+id).value=ADJ[k];$('#'+o).textContent=ADJ[k]});
+  $('#tolV').textContent=$('#tol').value;markBg();
+}
+async function startEditor(file,restore){
   try{
     const bmp=await loadBitmap(file),bw=bmp.width,bh=bmp.height,sc=Math.min(1,1280/Math.max(bw,bh));
     const w=Math.round(bw*sc),h=Math.round(bh*sc);
-    const oc=document.createElement('canvas');oc.width=w;oc.height=h;const octx=oc.getContext('2d',{willReadFrequently:true});
-    octx.drawImage(bmp,0,0,w,h);
-    const od=octx.getImageData(0,0,w,h),ed=new ImageData(new Uint8ClampedArray(od.data),w,h);
-    enhance(ed);
-    const objC=document.createElement('canvas');objC.width=w;objC.height=h;
-    E={w,h,origC:oc,origData:od,enhData:ed,mask:new Uint8Array(w*h).fill(255),cut:false,objC,objCtx:objC.getContext('2d'),objData:new ImageData(w,h),srcBlob:null};
-    undo=[];tool=null;curView='res';setSeg('#ba','v','res');setTool(null);
-    $('#enh').checked=true;
+    const oc=document.createElement('canvas');oc.width=w;oc.height=h;
+    oc.getContext('2d').drawImage(bmp,0,0,w,h);
     go3('s2');toast('Procesando foto…',1500);
-    await new Promise(r=>setTimeout(r,30));
-    runAuto();
+    await initEditor(oc,restore);
   }catch(e){console.error(e);toast('No se pudo leer la imagen')}
+}
+async function initEditor(oc,restore){
+  const w=oc.width,h=oc.height,octx=oc.getContext('2d',{willReadFrequently:true});
+  const od=octx.getImageData(0,0,w,h),ed=new ImageData(new Uint8ClampedArray(od.data),w,h);
+  enhance(ed);
+  const objC=document.createElement('canvas');objC.width=w;objC.height=h;
+  E={w,h,origC:oc,origData:od,enhData:ed,mask:new Uint8Array(w*h).fill(255),cut:false,objC,objCtx:objC.getContext('2d'),objData:new ImageData(w,h)};
+  undo=[];tool=null;curView='res';setSeg('#ba','v','res');setTool(null);
+  if(restore){
+    curBg=restore.bg||curBg;if(restore.custom)BGS.custom=restore.custom;
+    ADJ=Object.assign({b:0,c:0,s:0,w:0},restore.adj||{});
+    $('#enh').checked=restore.enh!==false;$('#shd').checked=restore.shd!==false;if(restore.tol)$('#tol').value=restore.tol;
+  }else{ADJ={b:0,c:0,s:0,w:0};$('#enh').checked=true}
+  AT=adjTables();syncUi();
+  await new Promise(r=>setTimeout(r,30));
+  runAuto();
 }
 function runAuto(){
   if(!E)return;
@@ -461,7 +517,7 @@ function paintAt(ev){
   }
   E.cut=true;
   const d=E.objData.data,base=$('#enh').checked?E.enhData.data:E.origData.data;
-  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=y*E.w+x,k4=i*4;d[k4]=base[k4];d[k4+1]=base[k4+1];d[k4+2]=base[k4+2];d[k4+3]=E.mask[i]}
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=y*E.w+x,k4=i*4;px(AT,base,d,k4);d[k4+3]=E.mask[i]}
   E.objCtx.putImageData(E.objData,0,0,x0,y0,x1-x0+1,y1-y0+1);
   render();
 }
@@ -488,6 +544,7 @@ function waText(it,link,days=S.newDays){
   if(it.status==='sold'&&it.soldAt)L.push('🏷 Vendido: '+fdate(it.soldAt));
   if(it.phone)L.push('📲 https://wa.me/'+waNum(it.phone));
   if(link)L.push('🔗 '+link);
+  if(link&&it.spin&&it.spin.length)L.push('🔄 En el enlace puedes girar el producto en 360°');
   return L.join('\n');
 }
 const shareLink=it=>cloudOn()&&it.cloud?baseUrl()+'?p='+it.id:'';
@@ -524,14 +581,32 @@ const unDoc=d=>{const o={};for(const k in (d.fields||{}))o[k]=unF(d.fields[k]);r
 const toDataURL=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
 async function cloudPut(it){
   const img=await toDataURL(it.img);
-  const body={fields:{id:F.s(it.id),vendedor:F.s(S.seller),vendedorNombre:F.s(S.name),titulo:F.s(it.title),precio:F.n(it.price),moneda:F.s(it.currency),desc:F.s(it.desc),feats:F.s(it.feats),loc:F.s(it.loc),tel:F.s(it.phone),estado:F.s(it.status),creado:F.i(it.createdAt),vendido:F.i(it.soldAt||0),diasNuevo:F.i(S.newDays),thumb:F.s(it.thumb),img:F.s(img),activo:F.b(true)}};
+  const body={fields:{id:F.s(it.id),vendedor:F.s(S.seller),vendedorNombre:F.s(S.name),titulo:F.s(it.title),precio:F.n(it.price),moneda:F.s(it.currency),desc:F.s(it.desc),feats:F.s(it.feats),loc:F.s(it.loc),tel:F.s(it.phone),estado:F.s(it.status),creado:F.i(it.createdAt),vendido:F.i(it.soldAt||0),diasNuevo:F.i(S.newDays),thumb:F.s(it.thumb),img:F.s(img),activo:F.b(true),giros:F.i((it.spin||[]).length)}};
   const r=await fetch(`${fsBase()}/ventas/${it.id}?key=${CLOUD.apiKey}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   if(!r.ok)throw new Error('cloud '+r.status);
 }
-async function cloudDel(id){try{await fetch(`${fsBase()}/ventas/${id}?key=${CLOUD.apiKey}`,{method:'DELETE'})}catch(e){}}
+async function cloudDel(it){
+  try{for(let i=0;i<(it.spinN||0);i++)await fetch(`${fsBase()}/ventas/${it.id}/giro/${String(i).padStart(3,'0')}?key=${CLOUD.apiKey}`,{method:'DELETE'});
+    await fetch(`${fsBase()}/ventas/${it.id}?key=${CLOUD.apiKey}`,{method:'DELETE'})}catch(e){}
+}
+async function cloudSpin(it){
+  const fr=it.spin||[],K=`?key=${CLOUD.apiKey}`;
+  for(let i=0;i<fr.length;i++){
+    toast(`Subiendo vista 360° ${i+1}/${fr.length}…`,60000);
+    const img=await toDataURL(fr[i]);
+    const r=await fetch(`${fsBase()}/ventas/${it.id}/giro/${String(i).padStart(3,'0')}${K}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{n:F.i(i),img:F.s(img)}})});
+    if(!r.ok)throw new Error('giro '+r.status);
+  }
+  for(let i=fr.length;i<(it.spinN||0);i++)await fetch(`${fsBase()}/ventas/${it.id}/giro/${String(i).padStart(3,'0')}${K}`,{method:'DELETE'});
+  it.spinN=fr.length;it.spinDirty=false;await dbPut(it);
+}
+async function cloudFrames(id){
+  const r=await fetch(`${fsBase()}/ventas/${encodeURIComponent(id)}/giro?pageSize=100&key=${CLOUD.apiKey}`);if(!r.ok)throw 0;
+  const j=await r.json();return (j.documents||[]).sort((a,b)=>a.name<b.name?-1:1).map(x=>unDoc(x).img);
+}
 async function syncCloud(it,quiet){
   if(!cloudOn()||!it.cloud)return;
-  try{await cloudPut(it);if(!quiet)toast('Enlace público actualizado ☁')}catch(e){console.warn(e);toast('No se pudo sincronizar con la nube (se guardó local)',3500)}
+  try{await cloudPut(it);if(it.spinDirty||((it.spin||[]).length&&!it.spinN))await cloudSpin(it);if(!quiet)toast('Enlace público actualizado ☁')}catch(e){console.warn(e);toast('No se pudo sincronizar con la nube (se guardó local)',3500)}
 }
 
 /* ---- guardar artículo ---- */
@@ -541,7 +616,8 @@ async function saveItem(){
   const b=$('#bSave');b.disabled=true;
   const it=draft.item||{id:rid(),createdAt:Date.now(),status:'active',soldAt:0,cloud:false};
   Object.assign(it,{title,price,currency:$('#fMon').value,desc:$('#fDes').value.trim(),feats:$('#fFea').value.trim(),loc:$('#fLoc').value.trim(),phone:waNum($('#fTel').value)});
-  if(draft.img){it.img=draft.img;it.thumb=draft.thumb;it.imgV=(it.imgV||0)+1}
+  if(draft.img){it.img=draft.img;it.thumb=draft.thumb;it.imgV=(it.imgV||0)+1;if(draft.orig){it.orig=draft.orig;it.edit=draft.edit}}
+  if(draft.spinChanged){it.spin=draft.spin;it.spinV=(it.spinV||0)+1;it.spinDirty=true}
   it.cloud=cloudOn()&&$('#fPub').checked;
   await dbPut(it);await syncCloud(it,true);
   b.disabled=false;toast(it.cloud?'Guardado y publicado ☁':'Guardado');
@@ -560,7 +636,7 @@ function confirmDel(it){
   const m=document.createElement('div');m.className='modal';
   m.innerHTML=`<div class="box"><h3>¿Eliminar “${esc(it.title)}”?</h3><p class="muted">Se borra para siempre, incluido su enlace público. Si solo se vendió, mejor márcalo como <b>Vendido</b> para conservar el historial.</p><div class="row"><button class="ghost" id="a">Cancelar</button><button class="red" id="b">Eliminar</button></div></div>`;
   document.body.appendChild(m);$('#a',m).onclick=()=>m.remove();
-  $('#b',m).onclick=async()=>{m.remove();await dbDel(it.id);if(it.cloud)await cloudDel(it.id);await refresh();toast('Eliminado')};
+  $('#b',m).onclick=async()=>{m.remove();await dbDel(it.id);if(it.cloud)await cloudDel(it);await refresh();toast('Eliminado')};
   return true;
 }
 
@@ -577,7 +653,7 @@ function renderList(){
   $('#grid').innerHTML=vis.map(it=>{
     const s=it.status==='sold',n=isNew(it);
     return `<article class="it ${s?'sold':''}" data-id="${it.id}">
-      <div class="ph"><img src="${urlOf(it)}" alt="">${s?'<div style="position:absolute;inset:0;overflow:hidden"><div class="ribbon">VENDIDO</div></div>':n?'<span class="badge">NUEVO</span>':''}</div>
+      <div class="ph"><img src="${urlOf(it)}" alt="">${s?'<div style="position:absolute;inset:0;overflow:hidden"><div class="ribbon">VENDIDO</div></div>':n?'<span class="badge">NUEVO</span>':''}${(it.spin&&it.spin.length)?'<button class="badge360" data-a="spin">🔄 360°</button>':''}</div>
       <div class="in"><div class="t">${esc(it.title)}</div><div class="p">${esc(fprice(it))}</div>
       <div class="d">Publicado ${fdate(it.createdAt)}${s&&it.soldAt?' · vendido '+fdate(it.soldAt):''}</div>
       ${it.cloud?'<span class="chip cl">☁ enlace público</span>':'<span class="chip">solo en este equipo</span>'}</div>
@@ -586,7 +662,7 @@ function renderList(){
 $('#grid').onclick=e=>{
   const b=e.target.closest('[data-a]');if(!b)return;
   const it=items.find(x=>x.id===b.closest('.it').dataset.id);if(!it)return;
-  ({share:()=>openShare(it),sold:()=>toggleSold(it),edit:()=>editItem(it),del:()=>delItem(it)})[b.dataset.a]();
+  ({share:()=>openShare(it),sold:()=>toggleSold(it),edit:()=>editItem(it),del:()=>delItem(it),spin:()=>viewSpin(it.spin)})[b.dataset.a]();
 };
 $('#flt').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;flt=b.dataset.f;$$('#flt button').forEach(x=>x.classList.toggle('on',x===b));renderList()};
 
@@ -596,7 +672,7 @@ $('#flt').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;flt=b.da
 function go(v){
   ['list','new','set'].forEach(k=>$('#v-'+k).hidden=k!==v);
   $$('.tabs [data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===v));
-  if(v==='new'){draft={item:null,img:null,thumb:null};go3('s1');E=null}
+  if(v==='new'){draft={item:null,img:null,thumb:null,spin:[],spinChanged:false};$('#bRe').hidden=true;go3('s1');E=null}
   if(v==='set')loadSettings();
   window.scrollTo(0,0);
 }
@@ -617,9 +693,14 @@ $('#enh').onchange=()=>{if(E){buildObj();render()}};
 $('#shd').onchange=()=>{if(E)render()};
 $('#bUndo').onclick=()=>{if(!E||!undo.length){toast('Nada que deshacer');return}E.mask=undo.pop();E.cut=E.mask.some(v=>v<250);buildObj();render();setHint()};
 $$('[data-tool]').forEach(b=>b.onclick=()=>{setTool(tool===b.dataset.tool?null:b.dataset.tool);if(tool&&curView!=='res'){curView='res';setSeg('#ba','v','res');render()}});
-$('#bgs').innerHTML=Object.keys(BGS).map(k=>`<button data-bg="${k}" title="${k}" style="background:radial-gradient(circle,${BGS[k][0]},${BGS[k][1]})"></button>`).join('');
+const bgBtns=()=>Object.keys(BGS).filter(k=>k!=='custom').map(k=>`<button data-bg="${k}" title="${k}" style="background:radial-gradient(circle,${BGS[k][0]},${BGS[k][1]})"></button>`).join('');
+$('#bgs').innerHTML=bgBtns();
 $('#bgs').onclick=e=>{const b=e.target.closest('[data-bg]');if(!b)return;curBg=b.dataset.bg;markBg();render()};
-function markBg(){$$('#bgs button').forEach(b=>b.classList.toggle('on',b.dataset.bg===curBg))}markBg();
+function markBg(){$$('[data-bg]').forEach(b=>b.classList.toggle('on',b.dataset.bg===curBg))}markBg();
+[['aB','b','oB'],['aC','c','oC'],['aS','s','oS'],['aW','w','oW']].forEach(([id,k,o])=>{$('#'+id).oninput=e=>{ADJ[k]=+e.target.value;$('#'+o).textContent=e.target.value;AT=adjTables();if(!E)return;cancelAnimationFrame(rafA);rafA=requestAnimationFrame(()=>{buildObj();render()})}});
+$('#bRst').onclick=()=>{ADJ={b:0,c:0,s:0,w:0};AT=adjTables();syncUi();if(E){buildObj();render()}};
+$('#bgc').oninput=e=>{const c=e.target.value;BGS.custom=[c,shade(c)];curBg='custom';markBg();if(E)render()};
+$('#bRot').onclick=()=>{if(!E)return;const o=E.origC,c=document.createElement('canvas');c.width=o.height;c.height=o.width;const x=c.getContext('2d');x.translate(c.width,0);x.rotate(Math.PI/2);x.drawImage(o,0,0);initEditor(c,currentSettings());toast('Foto girada (el recorte se recalcula)',2000)};
 const cv=$('#cv');
 cv.addEventListener('pointerdown',e=>{if(!tool||curView!=='res'||!E)return;e.preventDefault();pushUndo();painting=true;cv.setPointerCapture(e.pointerId);paintAt(e)});
 cv.addEventListener('pointermove',e=>{if(painting)paintAt(e)});
@@ -627,7 +708,7 @@ cv.addEventListener('pointermove',e=>{if(painting)paintAt(e)});
 $('#bRetry').onclick=()=>{E=null;go3('s1')};
 $('#bOk').onclick=async()=>{
   if(!E)return;const b=$('#bOk');b.disabled=true;
-  const c=composeFinal(1080);draft.img=await toBlob(c,'image/jpeg',.9);
+  const c=composeFinal(1080);draft.img=await toBlob(c,'image/jpeg',.9);draft.orig=await toBlob(E.origC,'image/jpeg',.9);draft.edit=currentSettings();
   const t=document.createElement('canvas');t.width=t.height=360;t.getContext('2d').drawImage(c,0,0,360,360);draft.thumb=t.toDataURL('image/jpeg',.72);
   b.disabled=false;$('#prev').src=URL.createObjectURL(draft.img);fillForm(draft.item);go3('s3');
 };
@@ -636,10 +717,10 @@ $('#bSave').onclick=saveItem;
 function fillForm(it){
   $('#fTit').value=it?it.title:'';$('#fPre').value=it?it.price:'';$('#fMon').value=it?it.currency:S.currency;
   $('#fDes').value=it?it.desc:'';$('#fFea').value=it?it.feats:'';$('#fLoc').value=it?it.loc:S.loc;$('#fTel').value=it?it.phone:S.phone;
-  $('#pubRow').hidden=!cloudOn();$('#fPub').checked=it?!!it.cloud:true;
+  $('#pubRow').hidden=!cloudOn();$('#fPub').checked=it?!!it.cloud:true;ui360();
 }
 function editItem(it){
-  go('new');draft={item:it,img:null,thumb:null};$('#prev').src=urlOf(it);fillForm(it);go3('s3');
+  go('new');draft={item:it,img:null,thumb:null,spin:(it.spin||[]),spinChanged:false};$('#bRe').hidden=false;$('#prev').src=urlOf(it);fillForm(it);go3('s3');
   $('#bBack').textContent='📷 Cambiar foto';
 }
 $('#bBack').addEventListener('click',()=>{$('#bBack').textContent='← Volver a la foto'});
@@ -668,7 +749,7 @@ async function publicMode(q){
   try{
     if(q.get('p')){
       const r=await fetch(`${fsBase()}/ventas/${encodeURIComponent(q.get('p'))}?key=${CLOUD.apiKey}`);
-      if(!r.ok)throw 0;const d=unDoc(await r.json());if(d.activo===false)throw 0;root.innerHTML=pubItem(d,true);
+      if(!r.ok)throw 0;const d=unDoc(await r.json());if(d.activo===false)throw 0;root.innerHTML=pubItem(d,true);hook360(d);
     }else{
       const body={structuredQuery:{from:[{collectionId:'ventas'}],where:{fieldFilter:{field:{fieldPath:'vendedor'},op:'EQUAL',value:{stringValue:q.get('k')}}},select:{fields:['id','titulo','precio','moneda','estado','creado','vendido','diasNuevo','thumb','vendedorNombre','tel'].map(f=>({fieldPath:f}))}}};
       const r=await fetch(`${fsBase()}:runQuery?key=${CLOUD.apiKey}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -685,7 +766,7 @@ function pubItem(d,solo){
   const feats=(d.feats||'').split('\n').map(s=>s.trim()).filter(Boolean);
   const it={title:d.titulo,price:d.precio,currency:d.moneda,desc:d.desc,feats:d.feats,loc:d.loc,phone:d.tel,status:d.estado,createdAt:d.creado,soldAt:d.vendido};
   const msg=`Hola, me interesa: ${d.titulo} (${d.moneda} ${d.precio}) ${baseUrl()}?p=${d.id}`;
-  return `<div class="hero ${sold?'sold':''}" style="position:relative"><img src="${esc(d.img)}" alt="" ${sold?'style="filter:grayscale(.85) brightness(.9)"':''}>${sold?'<div style="position:absolute;inset:0;overflow:hidden"><div class="ribbon" style="font-size:18px;top:34px;left:-40px;padding:7px 56px">VENDIDO</div></div>':nw?'<span class="badge" style="font-size:14px">NUEVO</span>':''}</div>
+  return `<div class="hero ${sold?'sold':''}" id="hero" style="position:relative"><img src="${esc(d.img)}" alt="" ${sold?'style="filter:grayscale(.85) brightness(.9)"':''}>${sold?'<div style="position:absolute;inset:0;overflow:hidden"><div class="ribbon" style="font-size:18px;top:34px;left:-40px;padding:7px 56px">VENDIDO</div></div>':nw?'<span class="badge" style="font-size:14px">NUEVO</span>':''}${d.giros>0?'<button class="badge360" id="b360p" style="font-size:14px;padding:8px 14px">🔄 Ver en 360°</button>':''}</div>
   <div class="body"><h1 style="margin:0 0 4px;font-size:22px">${esc(d.titulo)}</h1>
   <div class="price" ${sold?'style="text-decoration:line-through;opacity:.55"':''}>${esc(d.moneda)} ${Number(d.precio).toLocaleString('es')}</div>
   <p class="muted">Publicado el ${fdate(d.creado)}${sold&&d.vendido?' · Vendido el '+fdate(d.vendido):''}${d.loc?' · 📍 '+esc(d.loc):''}</p>
@@ -748,6 +829,115 @@ function pinUi(){$('#pinTxt').textContent=getPin()?'PIN activado. Se pide al abr
 async function verifyCurrent(){const h=getPin();if(!h)return true;const v=await askPin({title:'PIN actual',cancel:'Cancelar',validate:async v=>(await hashPin(v))===h?'':'PIN incorrecto'});return !!v}
 $('#pinSet').onclick=async()=>{if(!await verifyCurrent())return;const p=await askPin({title:'Nuevo PIN',sub:'4 a 6 números',confirm:true,cancel:'Cancelar'});if(p){setPin(await hashPin(p));try{sessionStorage.setItem('vwa_ok','1')}catch(e){}pinUi();toast('PIN guardado')}};
 $('#pinDel').onclick=async()=>{if(!getPin()){toast('No hay PIN');return}if(!await verifyCurrent())return;setPin('');pinUi();toast('PIN quitado')};
+
+
+/* ===========================================================
+   VISTA 360°  (varias fotos alrededor del objeto + visor arrastrable)
+   =========================================================== */
+function mountSpin(box,urls,autoplay=true){
+  box.classList.add('spin');box.innerHTML='<img alt=""><div class="hnt">↔ Arrastra para girar</div>';
+  const img=$('img',box),hint=$('.hnt',box),n=urls.length;let cur=0,timer=null,down=false,sx=0,s0=0;
+  urls.forEach(u=>{const i=new Image();i.src=u});
+  const show=i=>{cur=((i%n)+n)%n;img.src=urls[cur]};show(0);
+  const stop=()=>{clearInterval(timer);timer=null};
+  if(autoplay)timer=setInterval(()=>show(cur+1),140);
+  box.onpointerdown=e=>{stop();down=true;sx=e.clientX;s0=cur;try{box.setPointerCapture(e.pointerId)}catch(_){}hint.style.display='none'};
+  box.onpointermove=e=>{if(!down)return;show(s0+Math.round((e.clientX-sx)/(box.clientWidth||300)*n))};
+  box.onpointerup=box.onpointercancel=()=>{down=false};
+  return stop;
+}
+function viewSpin(blobs){
+  const urls=blobs.map(b=>URL.createObjectURL(b));
+  const m=document.createElement('div');m.className='modal';
+  m.innerHTML='<div class="box" style="padding:0"><div id="vb"></div><div style="padding:12px"><button class="ghost" id="vx" style="width:100%">Cerrar</button></div></div>';
+  document.body.appendChild(m);const stop=mountSpin($('#vb',m),urls);
+  const close=()=>{stop();m.remove();urls.forEach(u=>URL.revokeObjectURL(u))};
+  $('#vx',m).onclick=close;m.onclick=e=>{if(e.target===m)close()};
+}
+function hook360(d){
+  const bt=$('#b360p');if(!bt)return;
+  bt.onclick=async()=>{bt.textContent='Cargando…';try{const fr=await cloudFrames(d.id);if(fr.length<2)throw 0;mountSpin($('#hero'),fr)}catch(e){bt.textContent='No disponible'}};
+}
+function ui360(){
+  const n=(draft&&draft.spin||[]).length;
+  $('#t360').textContent=n?`Vista 360° lista (${n} fotos). Se guarda junto con el artículo.`:'Para que el comprador vea el artículo desde todos los ángulos: toma varias fotos girando el objeto.';
+  $('#b360').textContent=n?'🔄 Rehacer vista 360°':'🔄 Crear vista 360°';$('#v360').hidden=!n;$('#x360').hidden=!n;
+}
+let sp=null;
+function spOpen(){sp={files:[],urls:[],frames:null,vurls:[]};$('#spOv').hidden=false;document.body.style.overflow='hidden';spCap()}
+function spClose(){if(sp){sp.urls.concat(sp.vurls).forEach(u=>URL.revokeObjectURL(u))}sp=null;$('#spOv').hidden=true;document.body.style.overflow='';$('#spIn').innerHTML=''}
+function spStrip(){
+  const s=$('#spStrip');if(!s)return;
+  s.innerHTML=sp.urls.map((u,i)=>`<div><img src="${u}" alt=""><b>${i+1}</b></div>`).join('');
+  const n=sp.files.length;$('#spCnt').textContent=n?`${n} foto${n===1?'':'s'}`+(n<6?` · faltan ${6-n} como mínimo`:''):'Aún no hay fotos';
+  s.scrollLeft=s.scrollWidth;
+}
+function spCap(){
+  $('#spIn').innerHTML=`<h3>Vista 360°</h3>
+  <p class="muted">Pon el objeto sobre una superficie lisa y deja el celular quieto (mejor apoyado). Entre foto y foto gira el objeto un poco, siempre en el mismo sentido, hasta dar la vuelta completa. De 12 a 24 fotos queda bien (mínimo 6).</p>
+  <div class="card"><div class="row"><label class="btn big" for="spCam" style="margin:0">📷 Tomar foto</label><label class="btn ghost big" for="spGal" style="margin:0">🖼 Elegir varias</label></div>
+  <input type="file" id="spCam" accept="image/*" capture="environment" hidden><input type="file" id="spGal" accept="image/*" multiple hidden>
+  <p class="muted" id="spCnt" style="margin:10px 0 0"></p><div class="strip" id="spStrip"></div>
+  <div class="row"><button class="ghost sm" id="spUndo">Quitar última</button><button class="ghost sm" id="spClr">Borrar todas</button></div></div>
+  <div class="card"><label class="chk" style="margin-top:0"><input type="checkbox" id="spCut" checked> Quitar el fondo y poner el fondo elegido</label>
+  <div class="sw" id="spBgs">${bgBtns()}</div>
+  <p class="muted" style="margin-top:10px">Se aplican los mismos ajustes de color de tu editor de fotos. Con fondo liso el recorte sale mejor.</p></div>
+  <div class="row"><button class="ghost" id="spX">Cancelar</button><button id="spGo">Crear vista 360°</button></div>`;
+  const add=fs=>{[...fs].forEach(f=>{if(!/^image\//.test(f.type))return;sp.files.push(f);sp.urls.push(URL.createObjectURL(f))});spStrip()};
+  $('#spCam').onchange=e=>{add(e.target.files);e.target.value=''};
+  $('#spGal').onchange=e=>{add(e.target.files);e.target.value=''};
+  $('#spUndo').onclick=()=>{if(sp.files.length){sp.files.pop();URL.revokeObjectURL(sp.urls.pop());spStrip()}};
+  $('#spClr').onclick=()=>{sp.urls.forEach(u=>URL.revokeObjectURL(u));sp.files=[];sp.urls=[];spStrip()};
+  $('#spBgs').onclick=e=>{const b=e.target.closest('[data-bg]');if(!b)return;curBg=b.dataset.bg;markBg()};
+  $('#spX').onclick=spClose;$('#spGo').onclick=spRun;
+  markBg();spStrip();
+}
+async function makeFrame(file,cutOn){
+  const bmp=await loadBitmap(file),sc=Math.min(1,800/Math.max(bmp.width,bmp.height)),w=Math.round(bmp.width*sc),h=Math.round(bmp.height*sc);
+  const oc=document.createElement('canvas');oc.width=w;oc.height=h;const x=oc.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,w,h);
+  const od=x.getImageData(0,0,w,h),ed=new ImageData(new Uint8ClampedArray(od.data),w,h);enhance(ed);
+  const objC=document.createElement('canvas');objC.width=w;objC.height=h;
+  const F={w,h,origData:od,enhData:ed,mask:new Uint8Array(w*h).fill(255),cut:false,objC,objCtx:objC.getContext('2d'),objData:new ImageData(w,h)};
+  if(cutOn){const m=autoCut(od,+$('#tol').value||28);let on=0;for(let i=0;i<m.length;i++)if(m[i]>128)on++;const f=on/m.length;if(f>=.02&&f<=.985){F.mask=m;F.cut=true}}
+  buildObj(F);F.origData=F.enhData=null;return F;
+}
+async function spRun(){
+  if(sp.files.length<6){toast('Agrega al menos 6 fotos');return}
+  AT=adjTables();const cutOn=$('#spCut').checked,tick=()=>new Promise(r=>setTimeout(r,15));
+  $('#spIn').innerHTML='<h3>Creando vista 360°…</h3><div class="pbar"><i id="spP"></i></div><p class="muted" id="spPt"></p>';
+  try{
+    const fr=[];
+    for(let i=0;i<sp.files.length;i++){$('#spPt').textContent=`Procesando foto ${i+1} de ${sp.files.length}`;$('#spP').style.width=(i/sp.files.length*80)+'%';await tick();fr.push(await makeFrame(sp.files[i],cutOn))}
+    let u=null,anyUncut=false;
+    for(const F of fr){
+      const b=F.cut?maskBBox(F.mask,F.w,F.h):null;
+      if(!b){anyUncut=true;continue}
+      const n={x0:b.x/F.w,y0:b.y/F.h,x1:(b.x+b.w)/F.w,y1:(b.y+b.h)/F.h};
+      u=u?{x0:Math.min(u.x0,n.x0),y0:Math.min(u.y0,n.y0),x1:Math.max(u.x1,n.x1),y1:Math.max(u.y1,n.y1)}:n;
+    }
+    const cutMode=!!u&&!anyUncut,U=cutMode?u:{x0:0,y0:0,x1:1,y1:1};   // mismo encuadre en todas las fotos
+    const outs=[];
+    for(let i=0;i<fr.length;i++){
+      const F=fr[i];$('#spP').style.width=(80+i/fr.length*20)+'%';await tick();
+      const box={x:U.x0*F.w,y:U.y0*F.h,w:(U.x1-U.x0)*F.w,h:(U.y1-U.y0)*F.h};
+      outs.push(await toBlob(composeFinal(640,F,box,cutMode),'image/jpeg',.8));
+    }
+    sp.frames=outs;spView();
+  }catch(e){console.error(e);toast('No se pudo crear la vista 360°');spCap()}
+}
+function spView(){
+  sp.vurls=sp.frames.map(b=>URL.createObjectURL(b));
+  $('#spIn').innerHTML=`<h3>Así se verá</h3><div class="card" style="padding:0;overflow:hidden"><div id="spBox"></div></div>
+  <p class="muted">Arrastra con el dedo para girarlo. Si notas saltos, rehaz las fotos con el celular más quieto y giros más pequeños.</p>
+  <div class="row"><button class="ghost" id="spRe">↺ Rehacer</button><button id="spUse">✔ Usar esta vista</button></div>`;
+  mountSpin($('#spBox'),sp.vurls);
+  $('#spRe').onclick=spCap;
+  $('#spUse').onclick=()=>{draft.spin=sp.frames;draft.spinChanged=true;ui360();spClose();toast('Vista 360° lista. Guarda el artículo para conservarla.',3500)};
+}
+$('#b360').onclick=spOpen;
+$('#v360').onclick=()=>{if(draft&&draft.spin.length)viewSpin(draft.spin)};
+$('#x360').onclick=()=>{draft.spin=[];draft.spinChanged=true;ui360()};
+$('#bRe').onclick=async()=>{const it=draft&&draft.item;if(!it)return;draft.img=null;await startEditor(it.orig||it.img,it.edit)};
 
 /* ---------- arranque ---------- */
 if('serviceWorker'in navigator&&location.protocol==='https:'){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}

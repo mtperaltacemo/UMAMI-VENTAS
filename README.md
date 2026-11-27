@@ -17,7 +17,10 @@ Colección usada: `ventas`. Reglas mínimas para empezar (cambiar a Auth anónim
 
 ```
 match /databases/{db}/documents {
-  match /ventas/{id} { allow read, write: if true; }
+  match /ventas/{id} {
+    allow read, write: if true;
+    match /giro/{n} { allow read, write: if true; }   // fotos de la vista 360°
+  }
 }
 ```
 Sin `CLOUD` la app funciona 100 % local (IndexedDB).
@@ -33,3 +36,9 @@ Sin `CLOUD` la app funciona 100 % local (IndexedDB).
 
 ## PIN de acceso
 La primera vez que se abre pide crear un PIN (4–6 números). Se pide al abrir y tras 5 min fuera de la app. Se cambia o quita en Ajustes → Seguridad. Es una barrera local; no reemplaza a Firebase Auth para la nube.
+
+## Edición de fotos
+Ajustes de brillo, contraste, saturación y calidez, girar 90°, 6 fondos más un color propio, y recorte con pinceles. Cada artículo guarda su foto original y los ajustes, así que se puede volver a **Editar foto** cuando quieras.
+
+## Vista 360°
+En el paso “Datos” → **Crear vista 360°**: 6 a 24 fotos girando el objeto frente al celular quieto. Todas se procesan con el mismo fondo y encuadre y se ven arrastrando con el dedo. En la nube se guardan en la subcolección `ventas/{id}/giro` (por eso las reglas de arriba incluyen `giro`). Sin nube, la vista 360° se ve solo dentro de la app.
