@@ -219,6 +219,14 @@ pre{white-space:pre-wrap;word-break:break-word;font:inherit;margin:0}
       <p class="muted" id="pinTxt"></p>
       <div class="row"><button class="ghost" id="pinSet">Crear / cambiar PIN</button><button class="ghost" id="pinDel">Quitar PIN</button></div>
     </div>
+    <div class="card" id="acCard" hidden>
+      <h2>Cuenta de nube</h2>
+      <p class="muted" id="acTxt"></p>
+      <div id="acForm"><label style="margin-top:0">Correo</label><input id="acE" type="email" autocomplete="username" placeholder="correo@ejemplo.com">
+        <label>Contraseña</label><input id="acP" type="password" autocomplete="current-password">
+        <div class="row" style="margin-top:12px"><button id="acBtn">Iniciar sesión</button></div></div>
+      <div class="row" id="acOutRow" hidden><button class="ghost" id="acOut">Cerrar sesión</button></div>
+    </div>
     <div class="card" id="catCard">
       <h2>Catálogo público</h2>
       <p class="muted" id="catTxt"></p>
@@ -547,13 +555,13 @@ function waText(it,link,days=S.newDays){
   if(link&&it.spin&&it.spin.length)L.push('🔄 En el enlace puedes girar el producto en 360°');
   return L.join('\n');
 }
-const shareLink=it=>cloudOn()&&it.cloud?baseUrl()+'?p='+it.id:'';
+const shareLink=it=>cloudOn()&&it.cloud&&it.synced!==false?baseUrl()+'?p='+it.id:'';
 
 function openShare(it){
   const link=shareLink(it),text=waText(it,link);
   const m=document.createElement('div');m.className='modal';
   m.innerHTML=`<div class="box"><h3>Compartir en WhatsApp</h3>
-   <p class="muted">Revisa o edita el mensaje antes de enviarlo.${link?'':' <b>Sin enlace público</b> (configura la nube para generarlo).'}</p>
+   <p class="muted">Revisa o edita el mensaje antes de enviarlo.${link?'':(it.cloud?' <b>El enlace aún no está publicado</b>: inicia sesión en Ajustes → Cuenta de nube y vuelve a guardar.':' <b>Sin enlace público</b> (configura la nube para generarlo).')}</p>
    <textarea id="mt" style="min-height:220px"></textarea>
    <div class="row" style="margin-top:10px">
      <button id="mImg">📷 Enviar foto + texto</button>
@@ -579,25 +587,43 @@ const F={s:v=>({stringValue:String(v==null?'':v)}),n:v=>({doubleValue:+v||0}),i:
 const unF=v=>v&&('stringValue'in v?v.stringValue:'doubleValue'in v?v.doubleValue:'integerValue'in v?+v.integerValue:'booleanValue'in v?v.booleanValue:null);
 const unDoc=d=>{const o={};for(const k in (d.fields||{}))o[k]=unF(d.fields[k]);return o};
 const toDataURL=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
+let AUTH=null;
+const saveAuth=()=>{try{localStorage.setItem('vwa_auth',JSON.stringify({refresh:AUTH.refresh,email:AUTH.email}))}catch(e){}};
+async function cloudLogin(email,pass){
+  const r=await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${CLOUD.apiKey}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:pass,returnSecureToken:true})});
+  if(!r.ok)throw new Error('login '+r.status);
+  const j=await r.json();AUTH={idToken:j.idToken,refresh:j.refreshToken,exp:Date.now()+(+j.expiresIn-60)*1000,email:j.email};saveAuth();
+}
+async function authHeader(){
+  if(!AUTH){try{const s=JSON.parse(localStorage.getItem('vwa_auth')||'null');if(s&&s.refresh)AUTH={idToken:'',refresh:s.refresh,exp:0,email:s.email}}catch(e){}}
+  if(!AUTH)return {};
+  if(Date.now()>=AUTH.exp){
+    const r=await fetch(`https://securetoken.googleapis.com/v1/token?key=${CLOUD.apiKey}`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(AUTH.refresh)});
+    if(!r.ok){AUTH=null;try{localStorage.removeItem('vwa_auth')}catch(e){}return {}}
+    const j=await r.json();AUTH.idToken=j.id_token;AUTH.refresh=j.refresh_token||AUTH.refresh;AUTH.exp=Date.now()+(+j.expires_in-60)*1000;saveAuth();
+  }
+  return {Authorization:'Bearer '+AUTH.idToken};
+}
+async function wHeaders(){return Object.assign({'Content-Type':'application/json'},await authHeader())}
 async function cloudPut(it){
   const img=await toDataURL(it.img);
   const body={fields:{id:F.s(it.id),vendedor:F.s(S.seller),vendedorNombre:F.s(S.name),titulo:F.s(it.title),precio:F.n(it.price),moneda:F.s(it.currency),desc:F.s(it.desc),feats:F.s(it.feats),loc:F.s(it.loc),tel:F.s(it.phone),estado:F.s(it.status),creado:F.i(it.createdAt),vendido:F.i(it.soldAt||0),diasNuevo:F.i(S.newDays),thumb:F.s(it.thumb),img:F.s(img),activo:F.b(true),giros:F.i((it.spin||[]).length)}};
-  const r=await fetch(`${fsBase()}/ventas/${it.id}?key=${CLOUD.apiKey}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const r=await fetch(`${fsBase()}/ventas/${it.id}?key=${CLOUD.apiKey}`,{method:'PATCH',headers:await wHeaders(),body:JSON.stringify(body)});
   if(!r.ok)throw new Error('cloud '+r.status);
 }
 async function cloudDel(it){
-  try{for(let i=0;i<(it.spinN||0);i++)await fetch(`${fsBase()}/ventas/${it.id}/giro/${String(i).padStart(3,'0')}?key=${CLOUD.apiKey}`,{method:'DELETE'});
-    await fetch(`${fsBase()}/ventas/${it.id}?key=${CLOUD.apiKey}`,{method:'DELETE'})}catch(e){}
+  try{for(let i=0;i<(it.spinN||0);i++)await fetch(`${fsBase()}/ventas/${it.id}/giro/${String(i).padStart(3,'0')}?key=${CLOUD.apiKey}`,{method:'DELETE',headers:await wHeaders()});
+    await fetch(`${fsBase()}/ventas/${it.id}?key=${CLOUD.apiKey}`,{method:'DELETE',headers:await wHeaders()})}catch(e){}
 }
 async function cloudSpin(it){
   const fr=it.spin||[],K=`?key=${CLOUD.apiKey}`;
   for(let i=0;i<fr.length;i++){
     toast(`Subiendo vista 360° ${i+1}/${fr.length}…`,60000);
     const img=await toDataURL(fr[i]);
-    const r=await fetch(`${fsBase()}/ventas/${it.id}/giro/${String(i).padStart(3,'0')}${K}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{n:F.i(i),img:F.s(img)}})});
+    const r=await fetch(`${fsBase()}/ventas/${it.id}/giro/${String(i).padStart(3,'0')}${K}`,{method:'PATCH',headers:await wHeaders(),body:JSON.stringify({fields:{n:F.i(i),img:F.s(img)}})});
     if(!r.ok)throw new Error('giro '+r.status);
   }
-  for(let i=fr.length;i<(it.spinN||0);i++)await fetch(`${fsBase()}/ventas/${it.id}/giro/${String(i).padStart(3,'0')}${K}`,{method:'DELETE'});
+  for(let i=fr.length;i<(it.spinN||0);i++)await fetch(`${fsBase()}/ventas/${it.id}/giro/${String(i).padStart(3,'0')}${K}`,{method:'DELETE',headers:await wHeaders()});
   it.spinN=fr.length;it.spinDirty=false;await dbPut(it);
 }
 async function cloudFrames(id){
@@ -605,8 +631,8 @@ async function cloudFrames(id){
   const j=await r.json();return (j.documents||[]).sort((a,b)=>a.name<b.name?-1:1).map(x=>unDoc(x).img);
 }
 async function syncCloud(it,quiet){
-  if(!cloudOn()||!it.cloud)return;
-  try{await cloudPut(it);if(it.spinDirty||((it.spin||[]).length&&!it.spinN))await cloudSpin(it);if(!quiet)toast('Enlace público actualizado ☁')}catch(e){console.warn(e);toast('No se pudo sincronizar con la nube (se guardó local)',3500)}
+  if(!cloudOn()||!it.cloud)return true;
+  try{await cloudPut(it);if(it.spinDirty||((it.spin||[]).length&&!it.spinN))await cloudSpin(it);it.synced=true;await dbPut(it);if(!quiet)toast('Enlace público actualizado ☁');return true}catch(e){console.warn(e);it.synced=false;try{await dbPut(it)}catch(_){}toast(/40[13]/.test(String(e.message))?'Inicia sesión en Ajustes → Cuenta de nube para publicar (se guardó local)':'No se pudo sincronizar con la nube (se guardó local)',5000);return false}
 }
 
 /* ---- guardar artículo ---- */
@@ -619,8 +645,8 @@ async function saveItem(){
   if(draft.img){it.img=draft.img;it.thumb=draft.thumb;it.imgV=(it.imgV||0)+1;if(draft.orig){it.orig=draft.orig;it.edit=draft.edit}}
   if(draft.spinChanged){it.spin=draft.spin;it.spinV=(it.spinV||0)+1;it.spinDirty=true}
   it.cloud=cloudOn()&&$('#fPub').checked;
-  await dbPut(it);await syncCloud(it,true);
-  b.disabled=false;toast(it.cloud?'Guardado y publicado ☁':'Guardado');
+  await dbPut(it);const okc=await syncCloud(it,true);
+  b.disabled=false;if(okc)toast(it.cloud?'Guardado y publicado ☁':'Guardado');
   await refresh();go('list');
   if(!draft.item)openShare(it);
 }
@@ -656,7 +682,7 @@ function renderList(){
       <div class="ph"><img src="${urlOf(it)}" alt="">${s?'<div style="position:absolute;inset:0;overflow:hidden"><div class="ribbon">VENDIDO</div></div>':n?'<span class="badge">NUEVO</span>':''}${(it.spin&&it.spin.length)?'<button class="badge360" data-a="spin">🔄 360°</button>':''}</div>
       <div class="in"><div class="t">${esc(it.title)}</div><div class="p">${esc(fprice(it))}</div>
       <div class="d">Publicado ${fdate(it.createdAt)}${s&&it.soldAt?' · vendido '+fdate(it.soldAt):''}</div>
-      ${it.cloud?'<span class="chip cl">☁ enlace público</span>':'<span class="chip">solo en este equipo</span>'}</div>
+      ${it.cloud?(it.synced===false?'<span class="chip" style="background:#fdebd0;color:#8a5a00">☁ pendiente de publicar</span>':'<span class="chip cl">☁ enlace público</span>'):'<span class="chip">solo en este equipo</span>'}</div>
       <div class="ac"><button data-a="share">WhatsApp</button><button class="ghost" data-a="sold">${s?'↺ Disponible':'✓ Vendido'}</button><button class="ghost" data-a="edit">✎</button><button class="ghost" data-a="del">🗑</button></div></article>`}).join('');
 }
 $('#grid').onclick=e=>{
@@ -727,7 +753,7 @@ $('#bBack').addEventListener('click',()=>{$('#bBack').textContent='← Volver a 
 
 /* ajustes */
 function loadSettings(){
-  pinUi();
+  pinUi();acctUi();
   $('#sNom').value=S.name;$('#sTel').value=S.phone;$('#sMon').value=S.currency;$('#sLoc').value=S.loc;$('#sDia').value=S.newDays;
   $('#catTxt').textContent=cloudOn()?'Un solo enlace con todos tus artículos (los vendidos aparecen marcados).':'Para tener enlaces públicos, pega tu proyecto Firebase en la constante CLOUD al inicio del archivo. Mientras tanto la app funciona en modo local.';
   $('#catBtns').hidden=!cloudOn();
@@ -735,6 +761,15 @@ function loadSettings(){
 $('#sSave').onclick=()=>{S.name=$('#sNom').value.trim();S.phone=waNum($('#sTel').value);S.currency=$('#sMon').value;S.loc=$('#sLoc').value.trim();S.newDays=clamp(parseInt($('#sDia').value)||7,1,60);saveS();renderList();toast('Ajustes guardados')};
 const catLink=()=>baseUrl()+'?k='+S.seller;
 $('#catCopy').onclick=async()=>{try{await navigator.clipboard.writeText(catLink());toast('Enlace copiado')}catch(e){toast(catLink(),6000)}};
+async function acctUi(){
+  $('#acCard').hidden=!cloudOn();if(!cloudOn())return;
+  await authHeader();const on=!!AUTH;
+  $('#acTxt').textContent=on?`Sesión iniciada: ${AUTH.email}. Con esta cuenta puedes publicar y borrar en la nube.`:'Inicia sesión con el correo autorizado para publicar artículos en la nube. Cualquiera puede ver el catálogo, pero solo esta cuenta puede publicar o borrar.';
+  $('#acForm').hidden=on;$('#acOutRow').hidden=!on;
+}
+$('#acBtn').onclick=async()=>{const e=$('#acE').value.trim(),pw=$('#acP').value;if(!e||!pw){toast('Escribe correo y contraseña');return}
+  try{await cloudLogin(e,pw);$('#acP').value='';await acctUi();toast('Sesión iniciada ☁');for(const it of items.filter(i=>i.cloud&&i.synced===false))await syncCloud(it,true);await refresh()}catch(x){toast('Correo o contraseña incorrectos',3500)}};
+$('#acOut').onclick=()=>{AUTH=null;try{localStorage.removeItem('vwa_auth')}catch(_){}acctUi()};
 $('#catWa').onclick=()=>{const m=document.createElement('div');m.className='modal';const t=`🛍 *Mi catálogo${S.name?' · '+S.name:''}*\nMira todo lo que tengo a la venta:\n${catLink()}`;
   m.innerHTML=`<div class="box"><h3>Compartir catálogo</h3><textarea id="t" style="min-height:120px"></textarea><div class="row" style="margin-top:10px"><button class="ghost" id="x">Cerrar</button><a class="btn" id="w" target="_blank" rel="noopener">Abrir WhatsApp</a></div></div>`;document.body.appendChild(m);
   const ta=$('#t',m);ta.value=t;const u=()=>$('#w',m).href='https://wa.me/?text='+encodeURIComponent(ta.value);u();ta.oninput=u;$('#x',m).onclick=()=>m.remove()};

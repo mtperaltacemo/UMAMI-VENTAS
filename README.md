@@ -13,16 +13,25 @@ App web (PWA) para fotografiar artículos, mejorar la foto sin alterar el objeto
 
 ## Enlaces públicos (opcional)
 En `index.html`, constante `CLOUD`, pegar `projectId` y `apiKey` de Firebase.
-Colección usada: `ventas`. Reglas mínimas para empezar (cambiar a Auth anónima antes de uso serio):
+Colección usada: `ventas` (y subcolección `giro` para el 360°). Escritura solo con inicio de sesión (Firebase Auth correo/contraseña); lectura pública para el catálogo. Reglas (cambiar `CORREO_AUTORIZADO`):
 
 ```
-match /databases/{db}/documents {
-  match /ventas/{id} {
-    allow read, write: if true;
-    match /giro/{n} { allow read, write: if true; }   // fotos de la vista 360°
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    match /ventas/{id} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.token.email == 'CORREO_AUTORIZADO';
+      match /giro/{n} {
+        allow read: if true;
+        allow write: if request.auth != null && request.auth.token.email == 'CORREO_AUTORIZADO';
+      }
+    }
   }
 }
 ```
+En la app: Ajustes → Cuenta de nube → iniciar sesión con ese correo.
+
 Sin `CLOUD` la app funciona 100 % local (IndexedDB).
 
 ## Notas
