@@ -1,0 +1,35 @@
+# UMAMI · Ventas
+
+App web (PWA) para fotografiar artículos, mejorar la foto sin alterar el objeto, ponerles un fondo limpio y compartirlos por WhatsApp con estado **Nuevo / Vendido**.
+
+## Archivos
+- `index.html` – toda la app (y la vista pública `?p=ID` / `?k=VENDEDOR`)
+- `manifest.json`, `sw.js`, `icon-*.png` – instalación como app y modo offline
+
+## Publicar (GitHub Pages)
+1. Subir estos archivos a la raíz del repositorio.
+2. Settings → Pages → Deploy from branch → `main` / root.
+3. Abrir la URL en el celular y “Agregar a pantalla de inicio”.
+
+## Enlaces públicos (opcional)
+En `index.html`, constante `CLOUD`, pegar `projectId` y `apiKey` de Firebase.
+Colección usada: `ventas`. Reglas mínimas para empezar (cambiar a Auth anónima antes de uso serio):
+
+```
+match /databases/{db}/documents {
+  match /ventas/{id} { allow read, write: if true; }
+}
+```
+Sin `CLOUD` la app funciona 100 % local (IndexedDB).
+
+## Notas
+- El recorte nunca redibuja el objeto: solo define qué pixeles se ven. La mejora es global (color/tono/nitidez leve).
+- “Recorte IA” usa `@imgly/background-removal` (licencia AGPL; revisar para uso comercial).
+
+## Marca (UMAMI)
+- Los iconos son el logo de UMAMI · El Quinto Sabor. Para cambiarlos, reemplazar `icon-192.png`, `icon-512.png` e `icon-maskable-512.png` (mismo nombre, cuadrados; el maskable con el logo dentro del 60 % central).
+- Colores: variables `--g` (magenta) y `--gd` (morado) al inicio del CSS de `index.html`.
+- Al cambiar iconos, subir el número de versión en `sw.js` (`umami-ventas-v3` → `v4`) para que los teléfonos lo actualicen.
+
+## PIN de acceso
+La primera vez que se abre pide crear un PIN (4–6 números). Se pide al abrir y tras 5 min fuera de la app. Se cambia o quita en Ajustes → Seguridad. Es una barrera local; no reemplaza a Firebase Auth para la nube.
